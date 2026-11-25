@@ -1,28 +1,129 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Pillar 1: Global Default-Deny Safety Net
     match /{document=**} {
       allow read, write: if false;
     }
 
+    // Pillar 3: Reusable Hardened Primitives
     function isValidId(id) {
-      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
     }
 
     function isSignedIn() {
       return request.auth != null;
     }
 
-    match /sites/{siteId} {
-      allow read: if true;
-      allow create, update: if isSignedIn() && request.resource.data.name is string && request.resource.data.name.size() <= 128;
-      allow delete: if isSignedIn();
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    function isAdmin() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'fzsarkisla@gmail.com'
+      );
+    }
+
+    function isOwner(ownerId) {
+      return isVerifiedUser() && request.auth.uid == ownerId;
+    }
+
+    // Pillar 2: Validation Blueprints (Anti-Update-Gap)
+    function isValidSite(data) {
+      return data.keys().hasAll(['id', 'name', 'body', 'latitude', 'longitude', 'ownerId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'name', 'body', 'latitude', 'longitude', 'ownerId', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 128 &&
+        data.body is string && data.body in ['mars', 'moon', 'earth'] &&
+        data.latitude is number && data.latitude >= -90 && data.latitude <= 90 &&
+        data.longitude is number && data.longitude >= -180 && data.longitude <= 180 &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDossier(data) {
+      return data.keys().hasAll(['id', 'campaignTitle', 'principalInvestigator', 'siteId', 'ownerId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'campaignTitle', 'principalInvestigator', 'siteId', 'ownerId', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.campaignTitle is string && data.campaignTitle.size() >= 1 && data.campaignTitle.size() <= 200 &&
+        data.principalInvestigator is string && data.principalInvestigator.size() >= 1 && data.principalInvestigator.size() <= 100 &&
+        isValidId(data.siteId) &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Sites Collection: Publicly readable analog catalog; writes restricted to verified owners/admins
+    match /sites/{siteId} {
+      allow get: if isValidId(siteId);
+      allow list: if existing().body in ['mars', 'moon', 'earth'];
+
+      allow create: if isVerifiedUser() &&
+        isValidId(siteId) &&
+        isValidSite(incoming()) &&
+        incoming().id == siteId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(siteId) &&
+        isValidSite(incoming()) &&
+        (isOwner(existing().ownerId) || isAdmin()) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'body', 'latitude', 'longitude', 'updatedAt']);
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(siteId) &&
+        (isOwner(existing().ownerId) || isAdmin());
+    }
+
+    // Dossiers Collection: Contains investigator PII; strictly isolated to document owner or admin
     match /dossiers/{dossierId} {
-      allow read: if true;
-      allow create, update: if isSignedIn() && request.resource.data.campaignTitle is string && request.resource.data.campaignTitle.size() <= 200;
-      allow delete: if isSignedIn();
+      allow get: if isVerifiedUser() &&
+        isValidId(dossierId) &&
+        (isOwner(existing().ownerId) || isAdmin());
+
+      allow list: if isVerifiedUser() &&
+        (existing().ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isVerifiedUser() &&
+        isValidId(dossierId) &&
+        isValidDossier(incoming()) &&
+        incoming().id == dossierId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/sites/$(incoming().siteId));
+
+      allow update: if isVerifiedUser() &&
+        isValidId(dossierId) &&
+        isValidDossier(incoming()) &&
+        (isOwner(existing().ownerId) || isAdmin()) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().siteId == existing().siteId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['campaignTitle', 'principalInvestigator', 'updatedAt']);
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(dossierId) &&
+        (isOwner(existing().ownerId) || isAdmin());
     }
   }
 }

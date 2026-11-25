@@ -2,39 +2,100 @@
   "entities": {
     "Site": {
       "title": "Site",
-      "description": "Planetary or Earth analog site",
+      "description": "Planetary or Earth analog site with strict ownership and schema bounds",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "name": { "type": "string", "maxLength": 128 },
-        "body": { "type": "string", "enum": ["mars", "moon", "earth"] },
-        "latitude": { "type": "number" },
-        "longitude": { "type": "number" },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "body": {
+          "type": "string",
+          "enum": ["mars", "moon", "earth"]
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
       },
-      "required": ["id", "name", "body"]
+      "required": ["id", "name", "body", "latitude", "longitude", "ownerId", "createdAt", "updatedAt"]
     },
     "Dossier": {
       "title": "Dossier",
-      "description": "Technical mission memorandum dossier",
+      "description": "Technical mission memorandum dossier isolated to its authenticated owner",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "campaignTitle": { "type": "string", "maxLength": 200 },
-        "principalInvestigator": { "type": "string", "maxLength": 100 },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "campaignTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "principalInvestigator": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "siteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
       },
-      "required": ["id", "campaignTitle"]
+      "required": ["id", "campaignTitle", "principalInvestigator", "siteId", "ownerId", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
     "/sites/{siteId}": {
       "schema": { "$ref": "#/entities/Site" },
-      "description": "Catalog of sites"
+      "description": "Catalog of planetary and Earth analog sites"
     },
     "/dossiers/{dossierId}": {
       "schema": { "$ref": "#/entities/Dossier" },
-      "description": "Mission dossiers"
+      "description": "Private mission dossiers owned by verified investigators"
     }
   }
 }

@@ -56,3 +56,20 @@ test("filterEnabledSources excludes disabled data sources", () => {
   assert.equal(result.length, 1);
   assert.equal(result[0].name, "A");
 });
+
+test("getSafeExternalUrl allows only allowlisted HTTPS hosts and blocks unsafe protocols", () => {
+  assert.equal(
+    nav.getSafeExternalUrl("https://terra-analog-app.vercel.app/#/landing"),
+    "https://terra-analog-app.vercel.app/#/landing"
+  );
+  assert.equal(nav.getSafeExternalUrl("javascript:alert(1)"), "#");
+  assert.equal(nav.getSafeExternalUrl("data:text/html,<script>alert(1)</script>"), "#");
+  assert.equal(nav.getSafeExternalUrl("http://terra-analog-app.vercel.app/"), "#");
+  assert.equal(nav.getSafeExternalUrl("https://evil.example.com/"), "#");
+});
+
+test("getRuntimeFirebaseConfig loads from environment variables without hardcoded secrets", () => {
+  const emptyCfg = nav.getRuntimeFirebaseConfig({});
+  assert.equal(emptyCfg.apiKey, "");
+  assert.equal(emptyCfg.oAuthClientId, "");
+});

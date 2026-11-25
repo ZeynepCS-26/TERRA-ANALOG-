@@ -89,6 +89,39 @@ function filterEnabledSources(sources) {
   return sources.filter((item) => Boolean(item && item.enabled));
 }
 
+const ALLOWED_EXTERNAL_HOSTS = new Set([
+  "terra-analog-app.vercel.app",
+  "terra-analog-gdfrpdp6d-zeynepcs-26s-projects.vercel.app",
+]);
+
+function getSafeExternalUrl(rawUrl) {
+  try {
+    const parsed = new URL(String(rawUrl));
+    if (parsed.protocol !== "https:") {
+      return "#";
+    }
+    if (!ALLOWED_EXTERNAL_HOSTS.has(parsed.hostname)) {
+      return "#";
+    }
+    return parsed.toString();
+  } catch {
+    return "#";
+  }
+}
+
+function getRuntimeFirebaseConfig(env = {}) {
+  return {
+    projectId: String(env.VITE_FIREBASE_PROJECT_ID || ""),
+    appId: String(env.VITE_FIREBASE_APP_ID || ""),
+    apiKey: String(env.VITE_FIREBASE_API_KEY || ""),
+    authDomain: String(env.VITE_FIREBASE_AUTH_DOMAIN || ""),
+    firestoreDatabaseId: String(env.VITE_FIREBASE_DATABASE_ID || ""),
+    storageBucket: String(env.VITE_FIREBASE_STORAGE_BUCKET || ""),
+    messagingSenderId: String(env.VITE_FIREBASE_MESSAGING_SENDER_ID || ""),
+    oAuthClientId: String(env.VITE_FIREBASE_OAUTH_CLIENT_ID || ""),
+  };
+}
+
 if (typeof globalThis !== "undefined") {
   globalThis.__TERRA_ANALOG_NAV__ = {
     TOTAL_SLIDES,
@@ -98,6 +131,8 @@ if (typeof globalThis !== "undefined") {
     getSlideDirectionForSwipe,
     getSlideDirectionForWheel,
     filterEnabledSources,
+    getSafeExternalUrl,
+    getRuntimeFirebaseConfig,
   };
 }
 
@@ -140,7 +175,7 @@ function setupScreenshotFallbacks() {
 function renderFactsData() {
   const launchCta = document.getElementById("launch-app-cta");
   if (launchCta) {
-    launchCta.setAttribute("href", APP_URL);
+    launchCta.setAttribute("href", getSafeExternalUrl(APP_URL));
   }
 
   const sourcesContainer = document.getElementById("data-sources-list");
